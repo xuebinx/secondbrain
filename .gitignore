@@ -1,0 +1,20 @@
+# Second Brain .gitignore
+.DS_Store
+*.tmp
+*.log
+Config/Preferences/personal.yaml
+Areas/
+Projects/
+Resources/
+Knowledge/
+Archive/
+Templates/Custom/
+Config/embeddings_cache.pkl
+Config/embeddings_metadata.json
+Config/search_index.json
+Config/search_history.txt
+logs/
+*.pdf
+*.docx
+*.pptx
+*.xlsx

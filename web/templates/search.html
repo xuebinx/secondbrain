@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+
+{% block title %}Search - Second Brain{% endblock %}
+
+{% block content %}
+<div class="search-page">
+    <header class="page-header">
+        <h1><i class="fas fa-search"></i> Semantic Search</h1>
+        <p class="subtitle">AI-powered search that understands meaning, not just keywords</p>
+    </header>
+
+    <!-- Search Box -->
+    <div class="search-container">
+        <div class="search-box">
+            <input type="text" 
+                   id="search-input" 
+                   class="search-input" 
+                   placeholder="Search your notes... (e.g., 'productivity tips', 'machine learning projects')"
+                   autofocus>
+            <button onclick="performSearch()" class="btn btn-primary search-button">
+                <i class="fas fa-search"></i> Search
+            </button>
+        </div>
+        
+        <div class="search-options">
+            <label>
+                Results: 
+                <select id="top-k">
+                    <option value="5">5</option>
+                    <option value="10" selected>10</option>
+                    <option value="20">20</option>
+                    <option value="50">50</option>
+                </select>
+            </label>
+            <label>
+                Min Score: 
+                <select id="min-score">
+                    <option value="0.0" selected>Any (0%)</option>
+                    <option value="0.2">20%</option>
+                    <option value="0.3">30%</option>
+                    <option value="0.5">50%</option>
+                </select>
+            </label>
+        </div>
+    </div>
+
+    <!-- Search Results -->
+    <div id="search-results" class="search-results">
+        <div class="search-placeholder">
+            <i class="fas fa-search fa-3x"></i>
+            <p>Enter a search query to find relevant notes</p>
+            <div class="example-queries">
+                <p><strong>Try these example queries:</strong></p>
+                <button onclick="searchExample('productivity tips')" class="btn-link">productivity tips</button>
+                <button onclick="searchExample('machine learning projects')" class="btn-link">machine learning projects</button>
+                <button onclick="searchExample('weekly goals')" class="btn-link">weekly goals</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Search on Enter key
+document.getElementById('search-input').addEventListener('keypress', function(e) {
+    if (e.key === 'Enter') {
+        performSearch();
+    }
+});
+
+async function performSearch() {
+    const query = document.getElementById('search-input').value.trim();
+    
+    if (!query) {
+        showError('Please enter a search query');
+        return;
+    }
+    
+    const topK = parseInt(document.getElementById('top-k').value);
+    const minScore = parseFloat(document.getElementById('min-score').value);
+    
+    // Show loading
+    const resultsDiv = document.getElementById('search-results');
+    resultsDiv.innerHTML = '<div class="loading-spinner"><i class="fas fa-spinner fa-spin fa-3x"></i><p>Searching...</p></div>';
+    
+    try {
+        const response = await fetch('/api/search', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                query: query,
+                top_k: topK,
+                min_score: minScore
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.error) {
+            showError(data.error);
+            return;
+        }
+        
+        displayResults(data);
+    } catch (error) {
+        console.error('Search error:', error);
+        showError('Search failed: ' + error.message);
+    }
+}
+
+function displayResults(data) {
+    const resultsDiv = document.getElementById('search-results');
+    
+    if (data.results.length === 0) {
+        resultsDiv.innerHTML = `
+            <div class="no-results">
+                <i class="fas fa-inbox fa-3x"></i>
+                <p>No results found for "${data.query}"</p>
+                <p class="hint">Try different keywords or lower the minimum score threshold</p>
+            </div>
+        `;
+        return;
+    }
+    
+    let html = `
+        <div class="results-header">
+            <h2>Found ${data.count} results for "${data.query}"</h2>
+        </div>
+        <div class="results-list">
+    `;
+    
+    data.results.forEach((result, index) => {
+        const scoreColor = result.score >= 0.5 ? 'high' : result.score >= 0.3 ? 'medium' : 'low';
+        
+        html += `
+            <div class="result-item">
+                <div class="result-header">
+                    <span class="result-number">${index + 1}</span>
+                    <h3 class="result-title">${result.title}</h3>
+                    <span class="result-score score-${scoreColor}">${result.score_percent}%</span>
+                </div>
+                <p class="result-path"><i class="fas fa-folder"></i> ${result.path}</p>
+                <p class="result-preview">${result.preview || 'No preview available'}</p>
+                <div class="result-meta">
+                    <span><i class="fas fa-font"></i> ${result.word_count} words</span>
+                    <span><i class="fas fa-clock"></i> ${formatDate(result.indexed_at)}</span>
+                </div>
+            </div>
+        `;
+    });
+    
+    html += '</div>';
+    resultsDiv.innerHTML = html;
+}
+
+function searchExample(query) {
+    document.getElementById('search-input').value = query;
+    performSearch();
+}
+
+function formatDate(isoString) {
+    if (!isoString) return 'Unknown';
+    const date = new Date(isoString);
+    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+}
+</script>
+{% endblock %}

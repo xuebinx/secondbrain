@@ -1,0 +1,32 @@
+# Search Index Configuration
+# Controls automatic index refresh and rebuild behavior
+
+# Auto-refresh settings
+auto_refresh:
+  enabled: true
+  max_age_days: 7  # Rebuild if index older than this many days
+  check_on_search: true  # Check index age before each search
+  rebuild_on_stale: true  # Automatically rebuild if stale
+  
+# Semantic embeddings settings
+semantic:
+  max_age_days: 7  # Rebuild embeddings if older than this
+  incremental_update: true  # Only update changed files
+  cache_enabled: true
+  
+# JSON search index settings
+json_index:
+  max_age_days: 3  # Rebuild JSON index if older than this
+  track_file_changes: true
+  
+# Performance settings
+performance:
+  max_files_for_auto_rebuild: 1000  # Don't auto-rebuild if more files
+  warn_on_large_rebuild: true
+  show_progress: true
+  
+# Notification settings
+notifications:
+  show_rebuild_message: true
+  show_age_warning: true
+  quiet_mode: false

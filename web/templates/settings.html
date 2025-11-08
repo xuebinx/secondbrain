@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block title %}Settings - Second Brain{% endblock %}
+
+{% block content %}
+<div class="settings-page">
+    <header class="page-header">
+        <h1><i class="fas fa-cog"></i> Settings</h1>
+        <p class="subtitle">Configure your Second Brain preferences</p>
+    </header>
+
+    <div class="settings-container">
+        <div class="settings-section">
+            <h2><i class="fas fa-user"></i> Personal Information</h2>
+            <div class="setting-item">
+                <label>Name:</label>
+                <p>{{ preferences.user.name if preferences.user else 'Not set' }}</p>
+            </div>
+            <div class="setting-item">
+                <label>Second Brain Name:</label>
+                <p>{{ preferences.user.brain_name if preferences.user else 'My Second Brain' }}</p>
+            </div>
+        </div>
+
+        <div class="settings-section">
+            <h2><i class="fas fa-search"></i> Search Settings</h2>
+            <div class="setting-item">
+                <label>Semantic Search:</label>
+                <p>{{ '✅ Enabled' if preferences.search.semantic_enabled else '❌ Disabled' }}</p>
+            </div>
+            <div class="setting-item">
+                <label>Auto-Refresh:</label>
+                <p>{{ '✅ Enabled' if preferences.search.auto_refresh else '❌ Disabled' }}</p>
+            </div>
+            <div class="setting-item">
+                <label>Index Refresh Interval:</label>
+                <p>{{ preferences.search.index_refresh_days if preferences.search else 7 }} days</p>
+            </div>
+        </div>
+
+        <div class="settings-section">
+            <h2><i class="fas fa-calendar"></i> Reviews</h2>
+            <div class="setting-item">
+                <label>Weekly Review Day:</label>
+                <p>{{ preferences.reviews.weekly.day if preferences.reviews and preferences.reviews.weekly else 'Sunday' }}</p>
+            </div>
+            <div class="setting-item">
+                <label>Monthly Reviews:</label>
+                <p>{{ '✅ Enabled' if preferences.reviews and preferences.reviews.monthly and preferences.reviews.monthly.enabled else '❌ Disabled' }}</p>
+            </div>
+        </div>
+
+        <div class="settings-section">
+            <h2><i class="fas fa-tools"></i> Advanced</h2>
+            <div class="setting-item">
+                <label>Git Integration:</label>
+                <p>{{ '✅ Enabled' if preferences.advanced and preferences.advanced.git_enabled else '❌ Disabled' }}</p>
+            </div>
+            <div class="setting-item">
+                <label>Analytics:</label>
+                <p>{{ '✅ Enabled' if preferences.advanced and preferences.advanced.analytics else '❌ Disabled' }}</p>
+            </div>
+        </div>
+
+        <div class="settings-actions">
+            <button onclick="runWizard()" class="btn btn-secondary">
+                <i class="fas fa-magic"></i> Run Setup Wizard
+            </button>
+            <button onclick="location.reload()" class="btn btn-secondary">
+                <i class="fas fa-sync-alt"></i> Refresh
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function runWizard() {
+    alert('Run setup wizard from terminal:\n./Scripts/setup_wizard.sh');
+}
+</script>
+{% endblock %}

@@ -1,0 +1,65 @@
+services:
+  second-brain:
+    build:
+      context: .
+      target: production
+    container_name: second-brain
+    volumes:
+      # Mount your Second Brain directory for persistence
+      - ./:/app
+      # Mount cache directory for better performance
+      - second-brain-cache:/app/Config
+    environment:
+      - PYTHONPATH=/app
+      - EDITOR=nano
+    ports:
+      - "8000:8000"  # For potential web interface
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+    command: bash
+
+  # Development service with hot reload
+  second-brain-dev:
+    build:
+      context: .
+      target: development
+    container_name: second-brain-dev
+    volumes:
+      - ./:/app
+      - second-brain-cache:/app/Config
+    environment:
+      - PYTHONPATH=/app
+      - EDITOR=code
+    ports:
+      - "8000:8000"
+      - "8001:8001"  # For development server
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+    command: bash
+    profiles:
+      - dev
+
+  # Testing service
+  second-brain-test:
+    build:
+      context: .
+      target: development
+    container_name: second-brain-test
+    volumes:
+      - ./:/app
+    environment:
+      - PYTHONPATH=/app
+    command: >
+      bash -c "
+        echo 'Running Second Brain tests...' &&
+        python3 -m pytest tests/ -m 'unit and not slow' --cov=Scripts --cov-report=term-missing &&
+        echo 'Tests completed!'
+      "
+    profiles:
+      - test
+
+volumes:
+  second-brain-cache:
+    driver: local

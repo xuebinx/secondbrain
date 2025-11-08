@@ -1,0 +1,576 @@
+{% extends "base.html" %}
+
+{% block title %}Note Graph - Second Brain{% endblock %}
+
+{% block content %}
+<div class="graph-page">
+    <header class="page-header">
+        <h1><i class="fas fa-project-diagram"></i> Note Graph</h1>
+        <p class="subtitle">Visualize connections between your notes</p>
+    </header>
+
+    <!-- Graph Controls -->
+    <div class="graph-controls">
+        <div class="control-group">
+            <button onclick="loadGraph()" class="btn btn-primary">
+                <i class="fas fa-sync-alt"></i> Refresh Graph
+            </button>
+            <button onclick="downloadDOT()" class="btn btn-secondary">
+                <i class="fas fa-download"></i> Download DOT
+            </button>
+            <button onclick="showOrphaned()" class="btn btn-secondary">
+                <i class="fas fa-unlink"></i> Show Orphaned
+            </button>
+            <button onclick="showCycles()" class="btn btn-secondary">
+                <i class="fas fa-sync"></i> Find Cycles
+            </button>
+        </div>
+        
+        <div class="control-group">
+            <label for="layout-select">Layout:</label>
+            <select id="layout-select" class="form-select">
+                <option value="force">Force Directed</option>
+                <option value="hierarchical">Hierarchical</option>
+                <option value="circular">Circular</option>
+            </select>
+            
+            <label for="filter-select">Filter:</label>
+            <select id="filter-select" class="form-select">
+                <option value="all">All Notes</option>
+                <option value="connected">Connected Only</option>
+                <option value="orphaned">Orphaned Only</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Graph Statistics -->
+    <div class="graph-stats" id="graph-stats">
+        <div class="stat-card loading">
+            <div class="stat-icon"><i class="fas fa-file-alt"></i></div>
+            <div class="stat-content">
+                <h3>Total Notes</h3>
+                <p class="stat-number" id="total-notes">--</p>
+            </div>
+        </div>
+        
+        <div class="stat-card loading">
+            <div class="stat-icon"><i class="fas fa-link"></i></div>
+            <div class="stat-content">
+                <h3>Total Links</h3>
+                <p class="stat-number" id="total-links">--</p>
+            </div>
+        </div>
+        
+        <div class="stat-card loading">
+            <div class="stat-icon"><i class="fas fa-unlink"></i></div>
+            <div class="stat-content">
+                <h3>Orphaned Notes</h3>
+                <p class="stat-number" id="orphaned-notes">--</p>
+            </div>
+        </div>
+        
+        <div class="stat-card loading">
+            <div class="stat-icon"><i class="fas fa-project-diagram"></i></div>
+            <div class="stat-content">
+                <h3>Link Density</h3>
+                <p class="stat-number" id="link-density">--</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Graph Visualization -->
+    <div class="graph-container">
+        <div id="graph-visualization" class="graph-svg">
+            <div class="loading-spinner">
+                <i class="fas fa-spinner fa-spin fa-3x"></i>
+                <p>Loading graph...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Orphaned Notes Modal -->
+    <div id="orphanedModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="fas fa-unlink"></i> Orphaned Notes</h2>
+                <span class="close" onclick="closeOrphanedModal()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div id="orphaned-list" class="orphaned-list">
+                    <p>Loading orphaned notes...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cycles Modal -->
+    <div id="cyclesModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="fas fa-sync"></i> Graph Cycles</h2>
+                <span class="close" onclick="closeCyclesModal()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div id="cycles-list" class="cycles-list">
+                    <p>Loading cycles...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.css">
+<style>
+.graph-page {
+    padding: 0;
+}
+
+.graph-controls {
+    background: var(--card-bg);
+    border-radius: 0.75rem;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+    box-shadow: var(--shadow);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.control-group {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.control-group label {
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.graph-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.graph-container {
+    background: var(--card-bg);
+    border-radius: 0.75rem;
+    padding: 1.5rem;
+    box-shadow: var(--shadow);
+    min-height: 600px;
+}
+
+.graph-svg {
+    width: 100%;
+    height: 600px;
+    border: 1px solid var(--border-color);
+    border-radius: 0.5rem;
+    background: #fafafa;
+}
+
+.graph-svg svg {
+    width: 100%;
+    height: 100%;
+}
+
+.node {
+    cursor: pointer;
+}
+
+.node circle {
+    stroke-width: 2px;
+}
+
+.node text {
+    font-family: Arial, sans-serif;
+    font-size: 12px;
+    pointer-events: none;
+}
+
+.link {
+    stroke: #999;
+    stroke-opacity: 0.6;
+    stroke-width: 2px;
+}
+
+.orphaned-list, .cycles-list {
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.orphaned-item, .cycle-item {
+    background: var(--bg-color);
+    border-radius: 0.5rem;
+    padding: 1rem;
+    margin-bottom: 0.5rem;
+    border: 1px solid var(--border-color);
+}
+
+.orphaned-item h3, .cycle-item h3 {
+    margin: 0 0 0.5rem 0;
+    color: var(--text-color);
+}
+
+.orphaned-item p, .cycle-item p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+}
+
+.cycle-path {
+    font-family: monospace;
+    background: #f0f0f0;
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.25rem;
+    margin-top: 0.5rem;
+}
+
+@media (max-width: 768px) {
+    .graph-controls {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    
+    .control-group {
+        justify-content: space-between;
+    }
+    
+    .graph-stats {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script>
+let graphData = null;
+let svg = null;
+let simulation = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadGraph();
+    
+    // Event listeners
+    document.getElementById('layout-select').addEventListener('change', updateLayout);
+    document.getElementById('filter-select').addEventListener('change', updateFilter);
+});
+
+async function loadGraph() {
+    try {
+        showLoading();
+        
+        const response = await fetch('/api/graph');
+        const data = await response.json();
+        
+        graphData = data;
+        updateStats(data.stats);
+        renderGraph(data);
+        
+    } catch (error) {
+        console.error('Error loading graph:', error);
+        showError('Failed to load graph');
+    }
+}
+
+function showLoading() {
+    const container = document.getElementById('graph-visualization');
+    container.innerHTML = `
+        <div class="loading-spinner">
+            <i class="fas fa-spinner fa-spin fa-3x"></i>
+            <p>Loading graph...</p>
+        </div>
+    `;
+}
+
+function updateStats(stats) {
+    document.getElementById('total-notes').textContent = stats.total_notes;
+    document.getElementById('total-links').textContent = stats.total_links;
+    document.getElementById('orphaned-notes').textContent = stats.orphaned_notes;
+    document.getElementById('link-density').textContent = stats.link_density.toFixed(2);
+    
+    // Remove loading state
+    document.querySelectorAll('.stat-card').forEach(card => card.classList.remove('loading'));
+}
+
+function renderGraph(data) {
+    const container = document.getElementById('graph-visualization');
+    container.innerHTML = '';
+    
+    const width = container.clientWidth;
+    const height = 600;
+    
+    // Create SVG
+    svg = d3.select(container)
+        .append('svg')
+        .attr('width', width)
+        .attr('height', height);
+    
+    // Create zoom behavior
+    const zoom = d3.zoom()
+        .scaleExtent([0.1, 4])
+        .on('zoom', (event) => {
+            g.attr('transform', event.transform);
+        });
+    
+    svg.call(zoom);
+    
+    // Create main group
+    const g = svg.append('g');
+    
+    // Create arrow markers
+    svg.append('defs').selectAll('marker')
+        .data(['end'])
+        .enter().append('marker')
+        .attr('id', String)
+        .attr('viewBox', '0 -5 10 10')
+        .attr('refX', 15)
+        .attr('refY', -1.5)
+        .attr('markerWidth', 6)
+        .attr('markerHeight', 6)
+        .attr('orient', 'auto')
+        .append('path')
+        .attr('d', 'M0,-5L10,0L0,5');
+    
+    // Create links
+    const link = g.append('g')
+        .attr('class', 'links')
+        .selectAll('line')
+        .data(data.edges)
+        .enter().append('line')
+        .attr('class', 'link')
+        .attr('marker-end', 'url(#end)');
+    
+    // Create nodes
+    const node = g.append('g')
+        .attr('class', 'nodes')
+        .selectAll('g')
+        .data(data.nodes)
+        .enter().append('g')
+        .attr('class', 'node')
+        .call(d3.drag()
+            .on('start', dragstarted)
+            .on('drag', dragged)
+            .on('end', dragended));
+    
+    // Add circles to nodes
+    node.append('circle')
+        .attr('r', d => Math.max(8, Math.min(20, Math.sqrt(d.word_count / 100))))
+        .attr('fill', d => getNodeColor(d.category))
+        .attr('stroke', d => d.is_orphaned ? '#ff6b6b' : '#333')
+        .attr('stroke-width', d => d.is_orphaned ? 3 : 1);
+    
+    // Add text to nodes
+    node.append('text')
+        .attr('dy', 4)
+        .attr('text-anchor', 'middle')
+        .text(d => d.title.length > 15 ? d.title.substring(0, 12) + '...' : d.title)
+        .style('font-size', '10px')
+        .style('fill', '#333');
+    
+    // Add tooltips
+    node.append('title')
+        .text(d => `${d.title}\nPath: ${d.path}\nLinks: ${d.link_count}\nBacklinks: ${d.backlink_count}`);
+    
+    // Create simulation
+    simulation = d3.forceSimulation(data.nodes)
+        .force('link', d3.forceLink(data.edges).id(d => d.id).distance(100))
+        .force('charge', d3.forceManyBody().strength(-300))
+        .force('center', d3.forceCenter(width / 2, height / 2))
+        .force('collision', d3.forceCollide().radius(d => Math.max(8, Math.min(20, Math.sqrt(d.word_count / 100))) + 5));
+    
+    // Update positions on tick
+    simulation.on('tick', () => {
+        link
+            .attr('x1', d => d.source.x)
+            .attr('y1', d => d.source.y)
+            .attr('x2', d => d.target.x)
+            .attr('y2', d => d.target.y);
+        
+        node
+            .attr('transform', d => `translate(${d.x},${d.y})`);
+    });
+    
+    // Add click handlers
+    node.on('click', (event, d) => {
+        // Open note in viewer
+        viewNote(d.path);
+    });
+}
+
+function getNodeColor(category) {
+    const colors = {
+        'Area': '#87CEEB',
+        'Project': '#98FB98',
+        'Resource': '#F0E68C',
+        'Knowledge': '#F0A0A0',
+        'Template': '#D3D3D3',
+        'Other': '#FFFFFF'
+    };
+    return colors[category] || '#FFFFFF';
+}
+
+function updateLayout() {
+    if (!simulation) return;
+    
+    const layout = document.getElementById('layout-select').value;
+    
+    switch(layout) {
+        case 'hierarchical':
+            simulation.force('x', d3.forceX(d => d.category === 'Area' ? 100 : 300).strength(0.5));
+            simulation.force('y', d3.forceY(d => d.word_count).strength(0.3));
+            break;
+        case 'circular':
+            simulation.force('x', d3.forceX().strength(0.1));
+            simulation.force('y', d3.forceY().strength(0.1));
+            break;
+        default: // force
+            simulation.force('x', null);
+            simulation.force('y', null);
+    }
+    
+    simulation.alpha(0.3).restart();
+}
+
+function updateFilter() {
+    if (!graphData) return;
+    
+    const filter = document.getElementById('filter-select').value;
+    let filteredData = { ...graphData };
+    
+    if (filter === 'connected') {
+        const connectedIds = new Set();
+        graphData.edges.forEach(edge => {
+            connectedIds.add(edge.source);
+            connectedIds.add(edge.target);
+        });
+        filteredData.nodes = graphData.nodes.filter(node => connectedIds.has(node.id));
+    } else if (filter === 'orphaned') {
+        filteredData.nodes = graphData.nodes.filter(node => node.is_orphaned);
+        filteredData.edges = [];
+    }
+    
+    renderGraph(filteredData);
+}
+
+function dragstarted(event, d) {
+    if (!event.active) simulation.alphaTarget(0.3).restart();
+    d.fx = d.x;
+    d.fy = d.y;
+}
+
+function dragged(event, d) {
+    d.fx = event.x;
+    d.fy = event.y;
+}
+
+function dragended(event, d) {
+    if (!event.active) simulation.alphaTarget(0);
+    d.fx = null;
+    d.fy = null;
+}
+
+async function downloadDOT() {
+    try {
+        const response = await fetch('/api/graph/dot');
+        const dotContent = await response.text();
+        
+        const blob = new Blob([dotContent], { type: 'text/plain' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'note_graph.dot';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+        
+        showSuccess('DOT file downloaded!');
+    } catch (error) {
+        console.error('Error downloading DOT:', error);
+        showError('Failed to download DOT file');
+    }
+}
+
+async function showOrphaned() {
+    try {
+        const response = await fetch('/api/graph/orphaned');
+        const data = await response.json();
+        
+        const modal = document.getElementById('orphanedModal');
+        const list = document.getElementById('orphaned-list');
+        
+        if (data.orphaned_notes.length === 0) {
+            list.innerHTML = '<p>No orphaned notes found! 🎉</p>';
+        } else {
+            list.innerHTML = data.orphaned_notes.map(note => `
+                <div class="orphaned-item">
+                    <h3>${note.title}</h3>
+                    <p><strong>Path:</strong> ${note.path}</p>
+                    <p><strong>Words:</strong> ${note.word_count} | <strong>Modified:</strong> ${new Date(note.modified).toLocaleDateString()}</p>
+                </div>
+            `).join('');
+        }
+        
+        modal.style.display = 'block';
+    } catch (error) {
+        console.error('Error loading orphaned notes:', error);
+        showError('Failed to load orphaned notes');
+    }
+}
+
+async function showCycles() {
+    try {
+        const response = await fetch('/api/graph/cycles');
+        const data = await response.json();
+        
+        const modal = document.getElementById('cyclesModal');
+        const list = document.getElementById('cycles-list');
+        
+        if (data.cycles.length === 0) {
+            list.innerHTML = '<p>No cycles found in the graph! 🎉</p>';
+        } else {
+            list.innerHTML = data.cycles.map((cycle, index) => `
+                <div class="cycle-item">
+                    <h3>Cycle ${index + 1}</h3>
+                    <div class="cycle-path">${cycle.join(' → ')}</div>
+                </div>
+            `).join('');
+        }
+        
+        modal.style.display = 'block';
+    } catch (error) {
+        console.error('Error loading cycles:', error);
+        showError('Failed to load cycles');
+    }
+}
+
+function closeOrphanedModal() {
+    document.getElementById('orphanedModal').style.display = 'none';
+}
+
+function closeCyclesModal() {
+    document.getElementById('cyclesModal').style.display = 'none';
+}
+
+// Close modals when clicking outside
+window.onclick = function(event) {
+    const orphanedModal = document.getElementById('orphanedModal');
+    const cyclesModal = document.getElementById('cyclesModal');
+    
+    if (event.target === orphanedModal) {
+        closeOrphanedModal();
+    }
+    if (event.target === cyclesModal) {
+        closeCyclesModal();
+    }
+}
+</script>
+{% endblock %}

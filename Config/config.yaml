@@ -1,0 +1,21 @@
+# Second Brain Configuration
+version: "1.0"
+created: "2025-08-19T08:59:49Z"
+
+# Default settings
+default_area: "Personal"
+default_template: "note"
+auto_link: true
+auto_tag: true
+daily_note_format: "YYYY-MM-DD"
+weekly_review_day: "Sunday"
+
+# Search settings
+search_engine: "semantic"
+index_interval: "daily"
+max_search_results: 50
+
+# Export settings
+export_formats: ["md", "pdf", "html"]
+backup_enabled: true
+backup_interval: "weekly"

@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Second Brain{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <header class="page-header">
+        <h1><i class="fas fa-chart-line"></i> Dashboard</h1>
+        <p class="subtitle">Welcome back, {{ user_name }}! Here's your knowledge overview.</p>
+    </header>
+
+    <!-- Stats Cards -->
+    <div class="stats-grid" id="stats-grid">
+        <div class="stat-card loading">
+            <div class="stat-icon"><i class="fas fa-file-alt"></i></div>
+            <div class="stat-content">
+                <h3>Total Notes</h3>
+                <p class="stat-number" id="total-notes">--</p>
+            </div>
+        </div>
+
+        <div class="stat-card loading">
+            <div class="stat-icon"><i class="fas fa-tasks"></i></div>
+            <div class="stat-content">
+                <h3>Pending Tasks</h3>
+                <p class="stat-number" id="pending-tasks">--</p>
+            </div>
+        </div>
+
+        <div class="stat-card loading">
+            <div class="stat-icon"><i class="fas fa-check-circle"></i></div>
+            <div class="stat-content">
+                <h3>Completion Rate</h3>
+                <p class="stat-number" id="completion-rate">--</p>
+            </div>
+        </div>
+
+        <div class="stat-card loading">
+            <div class="stat-icon"><i class="fas fa-clock"></i></div>
+            <div class="stat-content">
+                <h3>Recent Notes</h3>
+                <p class="stat-number" id="recent-notes">--</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="quick-actions">
+        <h2><i class="fas fa-bolt"></i> Quick Actions</h2>
+        <div class="action-buttons">
+            <button onclick="openCreateNoteModal()" class="btn btn-primary">
+                <i class="fas fa-plus-circle"></i> Create Note
+            </button>
+            <a href="/search" class="btn btn-primary">
+                <i class="fas fa-search"></i> Search Notes
+            </a>
+            <a href="/notes" class="btn btn-secondary">
+                <i class="fas fa-folder-open"></i> Browse Notes
+            </a>
+            <button onclick="rebuildIndex()" class="btn btn-secondary">
+                <i class="fas fa-sync-alt"></i> Rebuild Index
+            </button>
+        </div>
+    </div>
+
+    <!-- Index Status -->
+    <div class="index-status" id="index-status">
+        <h2><i class="fas fa-database"></i> Index Status</h2>
+        <div class="status-content loading">
+            <p>Loading index status...</p>
+        </div>
+    </div>
+
+    <!-- Recent Activity -->
+    <div class="recent-activity">
+        <h2><i class="fas fa-history"></i> Recent Notes</h2>
+        <div id="recent-notes-list" class="notes-list loading">
+            <p>Loading recent notes...</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Load dashboard data
+document.addEventListener('DOMContentLoaded', function() {
+    loadStats();
+    loadIndexStatus();
+    loadRecentNotes();
+});
+
+async function loadStats() {
+    try {
+        const response = await fetch('/api/stats');
+        const data = await response.json();
+        
+        // Update stat cards
+        document.getElementById('total-notes').textContent = data.notes.total_notes || 0;
+        document.getElementById('pending-tasks').textContent = data.notes.pending_tasks || 0;
+        document.getElementById('completion-rate').textContent = (data.notes.completion_rate || 0) + '%';
+        document.getElementById('recent-notes').textContent = data.notes.recent_notes || 0;
+        
+        // Remove loading state
+        document.querySelectorAll('.stat-card').forEach(card => card.classList.remove('loading'));
+    } catch (error) {
+        console.error('Error loading stats:', error);
+        showError('Failed to load statistics');
+    }
+}
+
+async function loadIndexStatus() {
+    try {
+        const response = await fetch('/api/index/status');
+        const data = await response.json();
+        
+        const statusHtml = `
+            <div class="status-grid">
+                <div class="status-item">
+                    <h3>Semantic Index</h3>
+                    <p class="status-badge ${data.semantic.stale ? 'status-warning' : 'status-success'}">
+                        ${data.semantic.stale ? '⚠️ Stale' : '✅ Fresh'}
+                    </p>
+                    <p class="status-detail">Age: ${data.semantic.age_days || 0} days (max: ${data.semantic.max_age_days})</p>
+                </div>
+                <div class="status-item">
+                    <h3>JSON Index</h3>
+                    <p class="status-badge ${data.json.stale ? 'status-warning' : 'status-success'}">
+                        ${data.json.stale ? '⚠️ Stale' : '✅ Fresh'}
+                    </p>
+                    <p class="status-detail">Age: ${data.json.age_days || 0} days (max: ${data.json.max_age_days})</p>
+                </div>
+                <div class="status-item">
+                    <h3>Auto-Refresh</h3>
+                    <p class="status-badge ${data.auto_refresh.enabled ? 'status-success' : 'status-inactive'}">
+                        ${data.auto_refresh.enabled ? '✅ Enabled' : '❌ Disabled'}
+                    </p>
+                    <p class="status-detail">Files: ${data.performance.file_count}</p>
+                </div>
+            </div>
+        `;
+        
+        document.getElementById('index-status').querySelector('.status-content').innerHTML = statusHtml;
+        document.querySelector('.status-content').classList.remove('loading');
+    } catch (error) {
+        console.error('Error loading index status:', error);
+    }
+}
+
+async function loadRecentNotes() {
+    try {
+        const response = await fetch('/api/notes');
+        const data = await response.json();
+        
+        const recentNotes = data.notes.slice(0, 10);
+        
+        const notesHtml = recentNotes.map(note => `
+            <div class="note-item">
+                <h3>${note.name}</h3>
+                <p class="note-path">${note.directory}</p>
+                <p class="note-meta">
+                    <span><i class="fas fa-clock"></i> ${formatDate(note.modified)}</span>
+                    <span><i class="fas fa-file"></i> ${formatBytes(note.size)}</span>
+                </p>
+            </div>
+        `).join('');
+        
+        document.getElementById('recent-notes-list').innerHTML = notesHtml || '<p>No recent notes found</p>';
+        document.getElementById('recent-notes-list').classList.remove('loading');
+    } catch (error) {
+        console.error('Error loading recent notes:', error);
+    }
+}
+
+async function rebuildIndex() {
+    if (!confirm('Rebuild search index? This may take a few minutes.')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/rebuild', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({force: false})
+        });
+        
+        const data = await response.json();
+        
+        if (data.status === 'success') {
+            showSuccess('Index rebuilt successfully!');
+            loadIndexStatus();
+        } else {
+            showError('Failed to rebuild index');
+        }
+    } catch (error) {
+        console.error('Error rebuilding index:', error);
+        showError('Failed to rebuild index: ' + error.message);
+    }
+}
+
+function formatDate(isoString) {
+    const date = new Date(isoString);
+    const now = new Date();
+    const diffMs = now - date;
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+    
+    if (diffMins < 60) return `${diffMins} min ago`;
+    if (diffHours < 24) return `${diffHours} hours ago`;
+    if (diffDays < 7) return `${diffDays} days ago`;
+    return date.toLocaleDateString();
+}
+
+function formatBytes(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1048576).toFixed(1) + ' MB';
+}
+</script>
+{% endblock %}

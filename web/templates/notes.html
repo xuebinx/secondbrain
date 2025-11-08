@@ -1,0 +1,417 @@
+{% extends "base.html" %}
+
+{% block title %}Notes - Second Brain{% endblock %}
+
+{% block content %}
+<div class="notes-page">
+    <header class="page-header">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <h1><i class="fas fa-file-alt"></i> Notes Browser</h1>
+                <p class="subtitle">Browse and explore all your notes</p>
+            </div>
+            <button onclick="openCreateNoteModal()" class="btn btn-primary">
+                <i class="fas fa-plus-circle"></i> Create Note
+            </button>
+        </div>
+    </header>
+
+    <!-- Filters -->
+    <div class="notes-filters">
+        <input type="text" id="filter-input" class="filter-input" placeholder="Filter by name...">
+        <select id="sort-select" class="filter-select">
+            <option value="modified">Modified (newest first)</option>
+            <option value="created">Created (newest first)</option>
+            <option value="name">Name (A-Z)</option>
+            <option value="size">Size (largest first)</option>
+        </select>
+    </div>
+
+    <!-- Notes List -->
+    <div id="notes-list" class="notes-browser loading">
+        <div class="loading-spinner">
+            <i class="fas fa-spinner fa-spin fa-3x"></i>
+            <p>Loading notes...</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let allNotes = [];
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadNotes();
+    
+    // Filter on input
+    document.getElementById('filter-input').addEventListener('input', filterNotes);
+    document.getElementById('sort-select').addEventListener('change', filterNotes);
+    
+    // Handle edit form submission
+    document.addEventListener('submit', async function(e) {
+        if (e.target.id === 'editNoteForm') {
+            e.preventDefault();
+            await saveNote();
+        }
+    });
+});
+
+async function saveNote() {
+    const form = document.getElementById('editNoteForm');
+    const filepath = form.dataset.filepath;
+    const content = document.getElementById('editNoteContent').value;
+    
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const originalText = submitBtn.innerHTML;
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+    
+    try {
+        const response = await fetch('/api/notes/update', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                filepath: filepath,
+                content: content
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok && data.status === 'success') {
+            showSuccess('Note saved successfully! 🎉');
+            closeEditModal();
+            
+            // Reload notes list to show updated content
+            setTimeout(() => loadNotes(), 500);
+        } else {
+            showError(data.error || 'Failed to save note');
+        }
+    } catch (error) {
+        console.error('Error saving note:', error);
+        showError('Failed to save note: ' + error.message);
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = originalText;
+    }
+}
+
+async function loadNotes() {
+    try {
+        const response = await fetch('/api/notes');
+        const data = await response.json();
+        
+        allNotes = data.notes;
+        displayNotes(allNotes);
+    } catch (error) {
+        console.error('Error loading notes:', error);
+        showError('Failed to load notes');
+    }
+}
+
+function filterNotes() {
+    const filterText = document.getElementById('filter-input').value.toLowerCase();
+    const sortBy = document.getElementById('sort-select').value;
+    
+    let filtered = allNotes.filter(note => 
+        note.name.toLowerCase().includes(filterText) || 
+        note.directory.toLowerCase().includes(filterText)
+    );
+    
+    // Sort
+    filtered.sort((a, b) => {
+        switch(sortBy) {
+            case 'modified':
+                return new Date(b.modified) - new Date(a.modified);
+            case 'created':
+                return new Date(b.created) - new Date(a.created);
+            case 'name':
+                return a.name.localeCompare(b.name);
+            case 'size':
+                return b.size - a.size;
+            default:
+                return 0;
+        }
+    });
+    
+    displayNotes(filtered);
+}
+
+function displayNotes(notes) {
+    const listDiv = document.getElementById('notes-list');
+    
+    if (notes.length === 0) {
+        listDiv.innerHTML = `
+            <div class="no-results">
+                <i class="fas fa-inbox fa-3x"></i>
+                <p>No notes found</p>
+            </div>
+        `;
+        return;
+    }
+    
+    let html = '<div class="notes-grid">';
+    
+    notes.forEach(note => {
+        const area = note.directory.split('/')[0] || 'Unknown';
+        
+        html += `
+            <div class="note-card">
+                <div class="note-card-header">
+                    <h3>${note.name.replace('.md', '')}</h3>
+                    <span class="note-area">${area}</span>
+                </div>
+                <p class="note-path"><i class="fas fa-folder"></i> ${note.directory}</p>
+                <div class="note-meta">
+                    <span><i class="fas fa-clock"></i> ${formatDate(note.modified)}</span>
+                    <span><i class="fas fa-file"></i> ${formatBytes(note.size)}</span>
+                </div>
+                <div style="display: flex; gap: 0.5rem;">
+                    <button onclick="viewNote('${note.path}')" class="btn btn-sm btn-primary">
+                        <i class="fas fa-eye"></i> View
+                    </button>
+                    <button onclick="deleteNote('${note.path}', '${note.name}')" class="btn btn-sm btn-danger">
+                        <i class="fas fa-trash"></i> Delete
+                    </button>
+                </div>
+            </div>
+        `;
+    });
+    
+    html += '</div>';
+    
+    listDiv.innerHTML = html;
+    listDiv.classList.remove('loading');
+}
+
+async function viewNote(filepath) {
+    try {
+        const response = await fetch(`/api/note/${encodeURIComponent(filepath)}`);
+        const data = await response.json();
+        
+        // Create and show note viewer modal
+        showNoteViewer(data);
+    } catch (error) {
+        console.error('Error viewing note:', error);
+        showError('Failed to load note');
+    }
+}
+
+function showNoteViewer(noteData) {
+    // Create modal HTML
+    const modalHtml = `
+        <div id="noteViewerModal" class="modal" style="display: block;">
+            <div class="modal-content" style="max-width: 800px; max-height: 80vh; overflow-y: auto;">
+                <div class="modal-header">
+                    <h2><i class="fas fa-file-alt"></i> ${noteData.name}</h2>
+                    <span class="close" onclick="closeNoteViewer()">&times;</span>
+                </div>
+                <div class="modal-body">
+                    <div class="note-viewer-content">
+                        <pre style="white-space: pre-wrap; font-family: inherit; background: #f8f9fa; padding: 1rem; border-radius: 0.5rem; border: 1px solid #e9ecef;">${noteData.content}</pre>
+                    </div>
+                    <div class="note-viewer-actions">
+                        <button onclick="closeNoteViewer()" class="btn btn-secondary">
+                            <i class="fas fa-times"></i> Close
+                        </button>
+                        <button onclick="editNote('${noteData.path}')" class="btn btn-primary">
+                            <i class="fas fa-edit"></i> Edit
+                        </button>
+                        <button onclick="deleteNote('${noteData.path}', '${noteData.name}')" class="btn btn-danger">
+                            <i class="fas fa-trash"></i> Delete
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    // Add modal to page
+    document.body.insertAdjacentHTML('beforeend', modalHtml);
+    
+    // Close modal when clicking outside
+    document.getElementById('noteViewerModal').onclick = function(event) {
+        if (event.target === this) {
+            closeNoteViewer();
+        }
+    };
+}
+
+function closeNoteViewer() {
+    const modal = document.getElementById('noteViewerModal');
+    if (modal) {
+        modal.remove();
+    }
+}
+
+async function editNote(filepath) {
+    try {
+        // Close the viewer first
+        closeNoteViewer();
+        
+        // Fetch the note content
+        const response = await fetch(`/api/note/${encodeURIComponent(filepath)}`);
+        const data = await response.json();
+        
+        // Show edit modal
+        showEditModal(data);
+    } catch (error) {
+        console.error('Error loading note for editing:', error);
+        showError('Failed to load note for editing');
+    }
+}
+
+function showEditModal(noteData) {
+    // Create edit modal HTML
+    const modalHtml = `
+        <div id="editNoteModal" class="modal" style="display: block;">
+            <div class="modal-content" style="max-width: 900px; max-height: 90vh; overflow-y: auto;">
+                <div class="modal-header">
+                    <h2><i class="fas fa-edit"></i> Edit Note: ${noteData.name}</h2>
+                    <span class="close" onclick="closeEditModal()">&times;</span>
+                </div>
+                <div class="modal-body">
+                    <form id="editNoteForm">
+                        <div class="form-group">
+                            <label for="editNoteContent"><i class="fas fa-align-left"></i> Note Content</label>
+                            <textarea id="editNoteContent" name="content" rows="20" 
+                                      class="form-textarea" style="font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace; font-size: 0.9rem;">${noteData.content}</textarea>
+                        </div>
+                        
+                        <div class="form-actions">
+                            <button type="button" onclick="closeEditModal()" class="btn btn-secondary">
+                                <i class="fas fa-times"></i> Cancel
+                            </button>
+                            <button type="button" onclick="previewNote()" class="btn btn-secondary">
+                                <i class="fas fa-eye"></i> Preview
+                            </button>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save"></i> Save Changes
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    // Add modal to page
+    document.body.insertAdjacentHTML('beforeend', modalHtml);
+    
+    // Store the filepath for saving
+    document.getElementById('editNoteForm').dataset.filepath = noteData.path;
+    
+    // Close modal when clicking outside
+    document.getElementById('editNoteModal').onclick = function(event) {
+        if (event.target === this) {
+            closeEditModal();
+        }
+    };
+    
+    // Focus on the textarea
+    document.getElementById('editNoteContent').focus();
+}
+
+function closeEditModal() {
+    const modal = document.getElementById('editNoteModal');
+    if (modal) {
+        modal.remove();
+    }
+}
+
+function previewNote() {
+    const content = document.getElementById('editNoteContent').value;
+    const noteName = document.getElementById('editNoteModal').querySelector('h2').textContent.replace('Edit Note: ', '');
+    
+    // Create preview modal
+    const previewHtml = `
+        <div id="previewNoteModal" class="modal" style="display: block;">
+            <div class="modal-content" style="max-width: 800px; max-height: 80vh; overflow-y: auto;">
+                <div class="modal-header">
+                    <h2><i class="fas fa-eye"></i> Preview: ${noteName}</h2>
+                    <span class="close" onclick="closePreviewModal()">&times;</span>
+                </div>
+                <div class="modal-body">
+                    <div class="note-viewer-content">
+                        <pre style="white-space: pre-wrap; font-family: inherit; background: #f8f9fa; padding: 1rem; border-radius: 0.5rem; border: 1px solid #e9ecef;">${content}</pre>
+                    </div>
+                    <div class="note-viewer-actions">
+                        <button onclick="closePreviewModal()" class="btn btn-secondary">
+                            <i class="fas fa-times"></i> Close Preview
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    document.body.insertAdjacentHTML('beforeend', previewHtml);
+    
+    document.getElementById('previewNoteModal').onclick = function(event) {
+        if (event.target === this) {
+            closePreviewModal();
+        }
+    };
+}
+
+function closePreviewModal() {
+    const modal = document.getElementById('previewNoteModal');
+    if (modal) {
+        modal.remove();
+    }
+}
+
+function formatDate(isoString) {
+    const date = new Date(isoString);
+    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+}
+
+function formatBytes(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1048576).toFixed(1) + ' MB';
+}
+
+async function deleteNote(filepath, filename) {
+    const confirmed = confirm(`Are you sure you want to delete "${filename}"?\n\nThis action cannot be undone.`);
+    
+    if (!confirmed) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/notes/delete', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                filepath: filepath
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok && data.status === 'success') {
+            showSuccess('Note deleted successfully! 🗑️');
+            
+            // Close any open modals
+            closeNoteViewer();
+            closeEditModal();
+            closePreviewModal();
+            
+            // Reload notes list
+            setTimeout(() => loadNotes(), 500);
+        } else {
+            showError(data.error || 'Failed to delete note');
+        }
+    } catch (error) {
+        console.error('Error deleting note:', error);
+        showError('Failed to delete note: ' + error.message);
+    }
+}
+</script>
+{% endblock %}

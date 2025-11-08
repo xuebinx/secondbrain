@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Second Brain Dashboard{% endblock %}</title>
+    
+    <!-- CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">
+                <i class="fas fa-brain"></i>
+                <span>Second Brain</span>
+            </div>
+        <ul class="nav-menu">
+            <li><a href="/" class="nav-link"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li><a href="/search" class="nav-link"><i class="fas fa-search"></i> Search</a></li>
+            <li><a href="/notes" class="nav-link"><i class="fas fa-file-alt"></i> Notes</a></li>
+            <li><a href="/tasks" class="nav-link"><i class="fas fa-tasks"></i> Tasks</a></li>
+            <li><a href="/graph" class="nav-link"><i class="fas fa-project-diagram"></i> Graph</a></li>
+            <li><a href="/settings" class="nav-link"><i class="fas fa-cog"></i> Settings</a></li>
+        </ul>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Create Note Modal -->
+    <div id="createNoteModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="fas fa-plus-circle"></i> Create New Note</h2>
+                <span class="close" onclick="closeCreateNoteModal()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <form id="createNoteForm">
+                    <div class="form-group">
+                        <label for="noteTitle"><i class="fas fa-heading"></i> Title *</label>
+                        <input type="text" id="noteTitle" name="title" required 
+                               placeholder="Enter note title..." class="form-input">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="noteArea"><i class="fas fa-folder"></i> Area</label>
+                        <select id="noteArea" name="area" class="form-select">
+                            <option value="Personal">Personal</option>
+                            <option value="Work">Work</option>
+                            <option value="Health">Health</option>
+                            <option value="Learning">Learning</option>
+                            <option value="Relationships">Relationships</option>
+                            <option value="Finance">Finance</option>
+                            <option value="Kids">Kids</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="noteTemplate"><i class="fas fa-file-alt"></i> Template</label>
+                        <select id="noteTemplate" name="template" class="form-select">
+                            <option value="note">Default Note</option>
+                            <option value="project">Project</option>
+                            <option value="meeting">Meeting</option>
+                            <option value="book">Book</option>
+                            <option value="research">Research</option>
+                            <option value="idea">Idea</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="noteContent"><i class="fas fa-align-left"></i> Initial Content (optional)</label>
+                        <textarea id="noteContent" name="content" rows="5" 
+                                  placeholder="Add some initial content..." class="form-textarea"></textarea>
+                    </div>
+                    
+                    <div class="form-actions">
+                        <button type="button" onclick="closeCreateNoteModal()" class="btn btn-secondary">
+                            <i class="fas fa-times"></i> Cancel
+                        </button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-save"></i> Create Note
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Action Button -->
+    <button class="fab" onclick="openCreateNoteModal()" title="Create New Note">
+        <i class="fas fa-plus"></i>
+    </button>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <p>&copy; 2025 Second Brain | Personal Knowledge Management</p>
+    </footer>
+
+    <!-- JavaScript -->
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>
